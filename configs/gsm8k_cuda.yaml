@@ -1,0 +1,16 @@
+model_name: Qwen/Qwen2.5-0.5B-Instruct
+task: gsm8k
+use_lora: true
+lora_r: 32
+lora_alpha: 64
+steps: 300
+prompts_per_step: 16
+group_size: 8
+max_new_tokens: 320
+micro_batch_size: 16
+lr: 5.0e-5
+beta: 0.04
+eval_every: 50
+eval_examples: 200
+save_every: 100
+output_dir: runs/gsm8k_cuda

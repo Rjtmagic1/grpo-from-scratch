@@ -1,0 +1,17 @@
+# Single 16-24GB CUDA GPU (Colab/Kaggle/rented 4090). Starting point, untuned.
+model_name: Qwen/Qwen2.5-0.5B-Instruct
+task: countdown
+use_lora: true
+lora_r: 32
+lora_alpha: 64
+steps: 300
+prompts_per_step: 16
+group_size: 8
+max_new_tokens: 256
+micro_batch_size: 16
+lr: 5.0e-5
+beta: 0.04
+eval_every: 50
+eval_examples: 200
+save_every: 100
+output_dir: runs/countdown_cuda
