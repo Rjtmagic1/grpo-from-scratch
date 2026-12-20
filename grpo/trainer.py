@@ -20,7 +20,7 @@ import numpy as np
 import torch
 
 from .config import GRPOConfig
-from .evaluate import evaluate, format_prompt
+from .evaluate import build_prompt, evaluate
 from .logging_utils import MetricsLogger
 from .loss import group_advantages, grpo_loss
 from .rollout import RolloutBatch, compute_logprobs, sample_completions, tokenize_prompts
@@ -93,7 +93,7 @@ class GRPOTrainer:
     def _rewards(self, rb: RolloutBatch, examples: list[dict[str, Any]]):
         G = self.cfg.group_size
         texts = self.tok.batch_decode(rb.completion_ids, skip_special_tokens=True)
-        results = [self.task.score(t, examples[i // G]) for i, t in enumerate(texts)]
+        results = [self.task.score_completion(t, examples[i // G]) for i, t in enumerate(texts)]
         total = torch.tensor([r.total for r in results], device=self.device)
         correct = torch.tensor([r.correct for r in results], device=self.device)
         fmt = torch.tensor([r.format for r in results], device=self.device)
@@ -104,7 +104,7 @@ class GRPOTrainer:
         cfg = self.cfg
         t0 = time.time()
         examples = self.sampler.next(cfg.prompts_per_step)
-        prompt_texts = [format_prompt(self.tok, self.task.messages(ex)) for ex in examples]
+        prompt_texts = [build_prompt(self.tok, self.task, ex) for ex in examples]
         p_ids, p_mask = tokenize_prompts(self.tok, prompt_texts, self.device)
 
         self.model.eval()  # no dropout while sampling / computing old log-probs
@@ -192,8 +192,14 @@ class GRPOTrainer:
         os.makedirs(cfg.output_dir, exist_ok=True)
         if cfg.eval_every > 0:
             self.run_eval(0)  # baseline BEFORE any update: everything is compared to this
+        dead_steps = 0
         for step in range(1, cfg.steps + 1):
             metrics = self.train_step()
+            dead_steps = dead_steps + 1 if metrics["frac_groups_no_signal"] > 0.999 else 0
+            if dead_steps == 5:
+                print("WARNING: 5 consecutive steps where every group had identical rewards -> zero gradient. "
+                      "The model never produces rewarded behaviour; run scripts/inspect_samples.py and "
+                      "consider an easier task, prefill, or reward shaping.", flush=True)
             if step % cfg.log_every == 0:
                 self.logger.log(step, metrics)
                 print(f"step {step:4d} | reward {metrics['reward']:.3f} acc {metrics['accuracy']:.3f} "

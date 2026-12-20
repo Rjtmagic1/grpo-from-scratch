@@ -15,6 +15,11 @@ def format_prompt(tokenizer, messages: list[dict[str, str]]) -> str:
     return "\n".join(m["content"] for m in messages) + "\n"  # plain-LM fallback
 
 
+def build_prompt(tokenizer, task: Task, example: dict[str, Any]) -> str:
+    """Chat-templated prompt plus the task's assistant-turn prefill."""
+    return format_prompt(tokenizer, task.messages(example)) + task.prefill
+
+
 @torch.no_grad()
 def evaluate(
     model,
@@ -32,14 +37,14 @@ def evaluate(
     correct = fmt = length = 0.0
     for i in range(0, len(examples), batch_size):
         chunk = examples[i : i + batch_size]
-        texts = [format_prompt(tokenizer, task.messages(ex)) for ex in chunk]
+        texts = [build_prompt(tokenizer, task, ex) for ex in chunk]
         ids, mask = tokenize_prompts(tokenizer, texts, device)
         rb = sample_completions(
             model, ids, mask, 1, max_new_tokens, 1.0, eos, tokenizer.pad_token_id, do_sample=False
         )
         decoded = tokenizer.batch_decode(rb.completion_ids, skip_special_tokens=True)
         for ex, text in zip(chunk, decoded):
-            r = task.score(text, ex)
+            r = task.score_completion(text, ex)
             correct += r.correct
             fmt += r.format
         length += rb.completion_mask.sum().item()

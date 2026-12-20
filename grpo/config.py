@@ -13,6 +13,9 @@ class GRPOConfig:
     model_name: str = "Qwen/Qwen2.5-0.5B-Instruct"
     task: str = "countdown"  # "countdown" | "gsm8k"
     seed: int = 0
+    prefill: str = "<think>"  # text pre-filled into the assistant turn ("" disables)
+    countdown_n_numbers: int = 3  # difficulty knobs for the countdown task
+    countdown_max_number: int = 25
     device: str = "auto"  # "auto" | "cuda" | "mps" | "cpu"
     dtype: str = "auto"  # "auto" -> bf16 on CUDA, fp32 elsewhere
     use_lora: bool = True

@@ -11,7 +11,7 @@ repo (no TRL, no RL library). It trains small LLMs (default: Qwen2.5-0.5B-Instru
 | Component | Status |
 |---|---|
 | Loss, advantages, rollout, trainer, verifiers | Implemented |
-| Unit + integration tests (38, CPU, ~15s) | Passing |
+| Unit + integration tests (40, CPU, ~15s) | Passing |
 | End-to-end learning check on a tiny model | Passing: reward rises ~0.18 → ~1.0 for all three loss variants |
 | LoRA with adapter-disabled reference policy | Implemented and tested on a tiny model |
 | **Full training runs on Qwen2.5-0.5B (Countdown / GSM8K)** | **Not yet run. Results table below is empty on purpose** |
@@ -61,12 +61,26 @@ Details that are easy to get silently wrong, and how they are handled here:
 - **Safe verifiers.** Countdown answers are parsed with a restricted AST walker and evaluated with `Fraction`
   arithmetic: no `eval`, no float error, and each number must be used exactly once.
 
+## Making a small model learn at all
+
+A 0.5B model starts with ~0% on Countdown and rarely emits the required `<think>/<answer>` format. When *every*
+sampled completion scores 0, all group advantages are 0 and the gradient is exactly zero: nothing can be learned.
+I hit this on the first Colab run, so three standard mitigations are built in (all configurable and ablatable):
+
+- **`prefill: "<think>"`**: the assistant turn starts inside the reasoning tag (the verifier sees prefill + completion).
+- **Shaped reward**: small bonuses for the format, an `<answer>` block, and an expression that uses exactly the given numbers.
+- **Easier default Countdown** (3 numbers ≤ 25; `countdown_n_numbers` / `countdown_max_number` to change).
+
+`scripts/inspect_samples.py` prints real completions plus the fraction of groups with non-zero reward variance (the
+usable-signal metric), and the trainer warns if 5 consecutive steps have no signal. Check it *before* a long run.
+
 ## Quickstart
 
 ```bash
 pip install -e ".[dev]"
 pytest -q                                         # ~15s on CPU, no GPU or downloads needed
 
+python scripts/inspect_samples.py --task countdown   # look at real outputs + reward signal first
 python scripts/evaluate.py --task countdown       # baseline accuracy of the untrained model
 python scripts/train.py --config configs/countdown_mac.yaml        # Apple silicon (MPS)
 python scripts/train.py --config configs/countdown_cuda.yaml       # 16-24GB CUDA GPU
@@ -116,11 +130,12 @@ Planned ablations (see `scripts/run_ablations.sh`): KL coefficient, group size, 
 - Single-device only. LoRA by default; full fine-tuning works (`use_lora: false`) but needs more memory and keeps a
   frozen reference copy.
 - Small models and short contexts; conclusions from 0.5B models may not transfer to larger ones.
-- Format-reward shaping (+0.1) can be gamed or distort learning. Its effect is one of the things worth ablating.
+- Reward shaping (format +0.10, `<answer>` tag +0.05, well-formed answer +0.10; max 0.25 vs 1.0 for a correct answer)
+  can be gamed or distort learning. Its effect, and the `<think>` prefill, are worth ablating.
 
 ## Development note
 
-Project used Claude Code, with the tests above serving as the correctness
+This project was built with substantial AI assistance (Claude), with the tests above serving as the correctness
 check. `docs/NOTES.md` is a guided walk-through of the code and the concepts behind it.
 
 ## References

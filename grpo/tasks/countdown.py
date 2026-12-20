@@ -47,12 +47,18 @@ def safe_eval(expr: str) -> tuple[Fraction, list[int]]:
     return walk(tree), used
 
 
-def check_expression(expr: str, numbers: list[int], target: int) -> bool:
+def evaluate_expression(expr: str, numbers: list[int]) -> Fraction | None:
+    """Value of ``expr`` if it is a legal expression using each given number exactly once, else None."""
     try:
         value, used = safe_eval(expr)
     except (ValueError, SyntaxError, ZeroDivisionError, RecursionError):
-        return False
-    return Counter(used) == Counter(numbers) and value == target
+        return None
+    return value if Counter(used) == Counter(numbers) else None
+
+
+def check_expression(expr: str, numbers: list[int], target: int) -> bool:
+    value = evaluate_expression(expr, numbers)
+    return value is not None and value == target
 
 
 def generate_example(rng: random.Random, n_numbers: int = 4, max_number: int = 30) -> dict[str, Any]:
@@ -79,9 +85,10 @@ def generate_example(rng: random.Random, n_numbers: int = 4, max_number: int = 3
 class CountdownTask(Task):
     name = "countdown"
 
-    def __init__(self, n_numbers: int = 4, max_number: int = 30):
+    def __init__(self, n_numbers: int = 3, max_number: int = 25, prefill: str = "<think>"):
         self.n_numbers = n_numbers
         self.max_number = max_number
+        self.prefill = prefill
 
     def load(self, split: str, n: int, seed: int = 0) -> list[dict[str, Any]]:
         # Disjoint seed ranges keep train/test generation streams separate.
@@ -100,5 +107,6 @@ class CountdownTask(Task):
 
     def score(self, completion: str, example: dict[str, Any]) -> RewardResult:
         answer = extract_answer(completion)
-        ok = answer is not None and check_expression(answer, example["numbers"], example["target"])
-        return combine(ok, has_valid_format(completion))
+        value = None if answer is None else evaluate_expression(answer, example["numbers"])
+        ok = value is not None and value == example["target"]
+        return combine(ok, has_valid_format(completion), tag=answer is not None, valid=value is not None)

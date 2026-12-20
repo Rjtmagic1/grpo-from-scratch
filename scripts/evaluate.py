@@ -24,6 +24,9 @@ def main():
     ap.add_argument("--task", default="countdown")
     ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
     ap.add_argument("--adapter", default=None)
+    ap.add_argument("--prefill", default="<think>")
+    ap.add_argument("--n-numbers", type=int, default=3)
+    ap.add_argument("--max-number", type=int, default=25)
     ap.add_argument("--n", type=int, default=200)
     ap.add_argument("--max-new-tokens", type=int, default=256)
     ap.add_argument("--batch-size", type=int, default=16)
@@ -36,7 +39,7 @@ def main():
         from peft import PeftModel
 
         model = PeftModel.from_pretrained(model, a.adapter).to(device)
-    task = get_task(a.task)
+    task = get_task(a.task, a.prefill, a.n_numbers, a.max_number)
     res = evaluate(model, tok, task, task.load("test", a.n, 0), device, a.max_new_tokens, a.batch_size)
     print(json.dumps(res, indent=2))
     if a.out:

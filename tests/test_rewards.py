@@ -1,5 +1,7 @@
 import random
 
+import pytest
+
 from grpo.tasks import get_task
 from grpo.tasks.base import extract_answer, has_valid_format
 from grpo.tasks.countdown import check_expression, generate_example
@@ -46,16 +48,43 @@ def test_generated_examples_are_solvable_and_deterministic():
     task = get_task("countdown")
     assert task.load("train", 5, 0) == task.load("train", 5, 0)
     assert task.load("train", 5, 0) != task.load("test", 5, 0)
+    assert all(len(e["numbers"]) == 3 for e in task.load("train", 20, 0))  # default difficulty
 
 
 def test_countdown_score_levels():
     task = get_task("countdown")
     ex = task.load("train", 1, 0)[0]
-    good = f"<think>ok</think><answer>{ex['solution']}</answer>"
-    assert task.score(good, ex).total == 1.1
-    assert task.score(f"<answer>{ex['solution']}</answer>", ex).total == 1.0  # correct, no think
-    assert task.score("<think>hmm</think><answer>1 + 1</answer>", ex).total == 0.1  # format only
+    a = ex["numbers"]
+    wrong_but_valid = " + ".join(map(str, a))  # uses every number once, wrong value (almost surely)
+    assert task.score(f"<think>ok</think><answer>{ex['solution']}</answer>", ex).total == pytest.approx(1.25)
+    assert task.score(f"<answer>{ex['solution']}</answer>", ex).total == pytest.approx(1.15)  # no <think>
+    r = task.score(f"<think>x</think><answer>{wrong_but_valid}</answer>", ex)
+    if sum(a) != ex["target"]:
+        assert r.correct == 0.0 and r.total == pytest.approx(0.25)  # max reward without being correct
+    assert task.score("<think>hmm</think><answer>1 + 1</answer>", ex).total == pytest.approx(0.15)  # tag + format
+    assert task.score("<answer>99 + 98</answer>", ex).total == pytest.approx(0.05)  # tag only
     assert task.score("gibberish", ex).total == 0.0
+
+
+def test_shaping_never_outranks_correctness():
+    from grpo.tasks.base import FORMAT_BONUS, TAG_BONUS, VALID_BONUS
+    assert FORMAT_BONUS + TAG_BONUS + VALID_BONUS < 1.0
+
+
+def test_prefill_is_reattached_for_scoring_and_appended_to_prompt():
+    from grpo.evaluate import build_prompt
+
+    task = get_task("countdown")
+    assert task.prefill == "<think>"
+    ex = task.load("train", 1, 0)[0]
+    # the model only generates what comes AFTER the prefill
+    completion = f"ok</think><answer>{ex['solution']}</answer>"
+    assert task.score_completion(completion, ex).correct == 1.0
+    assert task.score(completion, ex).format == 0.0  # raw text lacks <think>: prefill matters
+    class Tok:  # no chat template -> plain fallback
+        chat_template = None
+    assert build_prompt(Tok(), task, ex).endswith("<think>")
+    assert get_task("countdown", prefill="").prefill == ""
 
 
 def test_gsm8k_parsing_and_scoring():

@@ -35,15 +35,24 @@ class RewardResult:
         return {"correct": self.correct, "format": self.format, "total": self.total}
 
 
-FORMAT_BONUS = 0.1  # small shaping reward; correctness dominates
+# Shaping rewards. Their sum (0.25) is far below the 1.0 for a correct answer, so correctness
+# always dominates, but they give small models a gradient before they can solve anything.
+FORMAT_BONUS = 0.10  # full <think>..</think><answer>..</answer> structure
+TAG_BONUS = 0.05  # an <answer> block exists at all
+VALID_BONUS = 0.10  # the answer is well-formed (task-specific: parses / uses the right numbers)
 
 
-def combine(correct: bool, fmt: bool) -> RewardResult:
-    return RewardResult(float(correct), float(fmt), float(correct) + FORMAT_BONUS * float(fmt))
+def combine(correct: bool, fmt: bool, tag: bool = False, valid: bool = False) -> RewardResult:
+    total = float(correct) + FORMAT_BONUS * fmt + TAG_BONUS * tag + VALID_BONUS * valid
+    return RewardResult(float(correct), float(fmt), total)
 
 
 class Task:
     name: str = "base"
+    # Text appended after the chat template's assistant header, i.e. the completion starts
+    # *inside* it. "<think>" nudges small models into the reasoning format. Scoring sees
+    # prefill + completion so the verifier gets the full text.
+    prefill: str = ""
 
     def load(self, split: str, n: int, seed: int = 0) -> list[dict[str, Any]]:
         raise NotImplementedError
@@ -53,3 +62,7 @@ class Task:
 
     def score(self, completion: str, example: dict[str, Any]) -> RewardResult:
         raise NotImplementedError
+
+    def score_completion(self, completion: str, example: dict[str, Any]) -> RewardResult:
+        """Score text generated after the prompt (re-attaches the prefill)."""
+        return self.score(self.prefill + completion, example)

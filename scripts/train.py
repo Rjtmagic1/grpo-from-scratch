@@ -23,7 +23,8 @@ def main():
     model, tok, device = load_model_and_tokenizer(cfg)
     ref = make_reference(model, cfg.use_lora) if cfg.beta > 0 else None
     print(f"device={device}  task={cfg.task}  model={cfg.model_name}")
-    GRPOTrainer(cfg, model, tok, get_task(cfg.task), device, ref).train()
+    task = get_task(cfg.task, cfg.prefill, cfg.countdown_n_numbers, cfg.countdown_max_number)
+    GRPOTrainer(cfg, model, tok, task, device, ref).train()
 
 
 if __name__ == "__main__":

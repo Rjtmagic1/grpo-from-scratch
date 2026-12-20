@@ -19,6 +19,9 @@ def parse_number(text: str) -> float | None:
 class GSM8KTask(Task):
     name = "gsm8k"
 
+    def __init__(self, prefill: str = "<think>"):
+        self.prefill = prefill
+
     def load(self, split: str, n: int, seed: int = 0) -> list[dict[str, Any]]:
         from datasets import load_dataset
 
@@ -40,4 +43,4 @@ class GSM8KTask(Task):
         answer = extract_answer(completion)
         pred = parse_number(answer) if answer is not None else None
         ok = pred is not None and abs(pred - example["gold"]) < 1e-4
-        return combine(ok, has_valid_format(completion))
+        return combine(ok, has_valid_format(completion), tag=answer is not None, valid=pred is not None)

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import torch
 
 from grpo.config import GRPOConfig
-from grpo.evaluate import format_prompt
+from grpo.evaluate import build_prompt
 from grpo.modeling import load_model_and_tokenizer
 from grpo.rollout import sample_completions, tokenize_prompts
 from grpo.tasks import get_task
@@ -27,6 +27,9 @@ def main():
     ap.add_argument("--task", default="countdown")
     ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
     ap.add_argument("--adapter", default=None)
+    ap.add_argument("--prefill", default="<think>")
+    ap.add_argument("--n-numbers", type=int, default=3)
+    ap.add_argument("--max-number", type=int, default=25)
     ap.add_argument("--prompts", type=int, default=8)
     ap.add_argument("--group-size", type=int, default=8)
     ap.add_argument("--max-new-tokens", type=int, default=256)
@@ -39,9 +42,9 @@ def main():
         from peft import PeftModel
         model = PeftModel.from_pretrained(model, a.adapter).to(device)
     model.eval()
-    task = get_task(a.task)
+    task = get_task(a.task, a.prefill, a.n_numbers, a.max_number)
     exs = task.load("train", a.prompts, 0)
-    texts = [format_prompt(tok, task.messages(e)) for e in exs]
+    texts = [build_prompt(tok, task, e) for e in exs]
     print("=" * 30, "PROMPT 0 (exactly what the model sees)", "=" * 30)
     print(texts[0])
 
@@ -49,7 +52,7 @@ def main():
     torch.manual_seed(0)
     rb = sample_completions(model, ids, mask, a.group_size, a.max_new_tokens, 1.0, tok.eos_token_id, tok.pad_token_id)
     comps = tok.batch_decode(rb.completion_ids, skip_special_tokens=True)
-    res = [task.score(c, exs[i // a.group_size]) for i, c in enumerate(comps)]
+    res = [task.score_completion(c, exs[i // a.group_size]) for i, c in enumerate(comps)]
     n = len(res)
     trunc = (~(rb.completion_ids == tok.eos_token_id).any(1)).float().mean().item()
     r = torch.tensor([x.total for x in res]).view(-1, a.group_size)
@@ -62,7 +65,7 @@ def main():
     print(f"groups with reward variance (usable signal): {(r.std(1) > 1e-8).float().mean():.3f}")
     for i in range(min(a.show, n)):
         print("=" * 30, f"COMPLETION {i}  reward={res[i].as_dict()}", "=" * 30)
-        print(comps[i])
+        print(task.prefill + comps[i])
 
 
 if __name__ == "__main__":
