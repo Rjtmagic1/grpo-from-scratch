@@ -36,6 +36,9 @@ def load_model_and_tokenizer(cfg: GRPOConfig):
         tokenizer.pad_token = tokenizer.eos_token
     model = AutoModelForCausalLM.from_pretrained(cfg.model_name, torch_dtype=dtype)
     model.config.use_cache = True
+    if cfg.gradient_checkpointing:
+        model.gradient_checkpointing_enable()
+        model.enable_input_require_grads()  # needed so LoRA grads flow through checkpointed blocks
     if cfg.use_lora:
         from peft import LoraConfig, get_peft_model
 

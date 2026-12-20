@@ -1,4 +1,4 @@
-# Single 16-24GB CUDA GPU (Colab/Kaggle/rented 4090). Starting point, untuned.
+# Single CUDA GPU. micro_batch_size=4 fits a 16GB T4; raise it on bigger cards. Untuned starting point.
 model_name: Qwen/Qwen2.5-0.5B-Instruct
 task: countdown
 use_lora: true
@@ -8,7 +8,7 @@ steps: 300
 prompts_per_step: 16
 group_size: 8
 max_new_tokens: 256
-micro_batch_size: 16
+micro_batch_size: 4
 lr: 5.0e-5
 beta: 0.04
 eval_every: 50

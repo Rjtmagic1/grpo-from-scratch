@@ -33,6 +33,7 @@ class GRPOConfig:
     max_grad_norm: float = 1.0
     inner_epochs: int = 1  # >1 makes the PPO-style clipping actually matter
     micro_batch_size: int = 4  # sequences per forward/backward pass (memory knob)
+    gradient_checkpointing: bool = False  # trade ~30% speed for much lower activation memory
 
     # --- GRPO objective -------------------------------------------------------
     beta: float = 0.04  # KL coefficient (0 disables the reference model entirely)

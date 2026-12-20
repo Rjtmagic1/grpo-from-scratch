@@ -101,6 +101,24 @@ def sample_completions(
     return RolloutBatch(full_ids, full_mask, P, completion, comp_mask, group_size)
 
 
+def _forward_logits(model, input_ids, attention_mask, C):
+    """Logits for the last C+1 positions only (prompt positions are never needed).
+
+    Skipping the prompt's vocab projection is a large memory saving (V ~ 150k). Models that
+    don't support ``logits_to_keep`` fall back to slicing the full output.
+    """
+    kwargs = dict(
+        input_ids=input_ids,
+        attention_mask=attention_mask,
+        position_ids=position_ids_from_mask(attention_mask),
+        use_cache=False,
+    )
+    try:
+        return model(**kwargs, logits_to_keep=C + 1).logits
+    except TypeError:
+        return model(**kwargs).logits[:, -C - 1 :, :]
+
+
 def compute_logprobs(
     model,
     input_ids: torch.Tensor,
@@ -115,13 +133,10 @@ def compute_logprobs(
     (N, T, V) log-softmax tensor.  Returns (N, C) log-probs (and optional (N, C) entropy).
     """
     C = num_completion_tokens
-    out = model(
-        input_ids=input_ids,
-        attention_mask=attention_mask,
-        position_ids=position_ids_from_mask(attention_mask),
-        use_cache=False,
-    )
-    logits = out.logits[:, -C - 1 : -1, :].float() / temperature  # logits predicting tokens -C..-1
+    logits = _forward_logits(model, input_ids, attention_mask, C)[:, :-1, :]  # predict tokens -C..-1
+    logits = logits.float()
+    if temperature != 1.0:
+        logits = logits / temperature
     targets = input_ids[:, -C:]
     lse = torch.logsumexp(logits, dim=-1)
     tok_logit = logits.gather(-1, targets.unsqueeze(-1)).squeeze(-1)

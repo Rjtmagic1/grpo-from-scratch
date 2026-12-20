@@ -7,7 +7,7 @@ steps: 300
 prompts_per_step: 16
 group_size: 8
 max_new_tokens: 320
-micro_batch_size: 16
+micro_batch_size: 4
 lr: 5.0e-5
 beta: 0.04
 eval_every: 50
